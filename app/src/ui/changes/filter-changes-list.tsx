@@ -29,7 +29,6 @@ import { Author, UnknownAuthor } from '../../models/author'
 import { Checkbox, CheckboxValue } from '../lib/checkbox'
 import { CommitOptions, IFileListFilterState } from '../../lib/app-state'
 import {
-  isSafeFileExtension,
   DefaultEditorLabel,
   CopyFilePathLabel,
   RevealInFileManagerLabel,
@@ -38,6 +37,7 @@ import {
   CopySelectedPathsLabel,
   CopySelectedRelativePathsLabel,
 } from '../lib/context-menu'
+import { getDefaultFileAction } from '../lib/default-file-action'
 import { CommitMessage } from './commit-message'
 import { ChangedFile } from './changed-file'
 import { IAutocompletionProvider } from '../autocompletion'
@@ -82,6 +82,7 @@ import {
 import { ChangesListFilterOptions } from './changes-list-filter-options'
 import { HookProgress } from '../../lib/git'
 import { formatNumber } from '../../lib/format-number'
+import { CommitIdentityMode } from '../../lib/managed-commit-identity'
 
 export interface IChangesListItem extends IFilterListItem {
   readonly id: string
@@ -108,6 +109,7 @@ const StashIcon: OcticonSymbolVariant = {
 const GitIgnoreFileName = '.gitignore'
 
 interface IFilterChangesListProps {
+  readonly commitIdentityMode?: CommitIdentityMode
   readonly repository: Repository
   readonly repositoryAccount: Account | null
   readonly workingDirectory: WorkingDirectoryStatus
@@ -691,8 +693,7 @@ export class FilterChangesList extends React.Component<
   ): ReadonlyArray<IMenuItem> {
     const { id, path, status } = file
 
-    const extension = Path.extname(path)
-    const isSafeExtension = isSafeFileExtension(extension)
+    const canOpenWithDefaultProgram = getDefaultFileAction(path) === 'open'
 
     const { workingDirectory, selectedFileIDs } = this.props
 
@@ -827,7 +828,7 @@ export class FilterChangesList extends React.Component<
       {
         label: OpenWithDefaultProgramLabel,
         action: () => this.props.onOpenItem(path),
-        enabled: enabled && isSafeExtension,
+        enabled: enabled && canOpenWithDefaultProgram,
       }
     )
 
@@ -839,8 +840,7 @@ export class FilterChangesList extends React.Component<
   ): ReadonlyArray<IMenuItem> {
     const { path, status } = file
 
-    const extension = Path.extname(path)
-    const isSafeExtension = isSafeFileExtension(extension)
+    const canOpenWithDefaultProgram = getDefaultFileAction(path) === 'open'
 
     const items = new Array<IMenuItem>()
 
@@ -861,7 +861,7 @@ export class FilterChangesList extends React.Component<
       {
         label: OpenWithDefaultProgramLabel,
         action: () => this.props.onOpenItem(path),
-        enabled: enabled && isSafeExtension,
+        enabled: enabled && canOpenWithDefaultProgram,
       }
     )
 
@@ -984,6 +984,7 @@ export class FilterChangesList extends React.Component<
 
     return (
       <CommitMessage
+        commitIdentityMode={this.props.commitIdentityMode}
         onCreateCommit={this.props.onCreateCommit}
         branch={this.props.branch}
         mostRecentLocalCommit={this.props.mostRecentLocalCommit}
@@ -1041,6 +1042,7 @@ export class FilterChangesList extends React.Component<
         onCancelGenerateCommitMessage={this.onCancelGenerateCommitMessage}
         onCommitMessageFocusSet={this.onCommitMessageFocusSet}
         onRefreshAuthor={this.onRefreshAuthor}
+        onUpdateCommitEmail={this.onUpdateCommitEmail}
         onShowPopup={this.onShowPopup}
         onShowFoldout={this.onShowFoldout}
         onCommitSpellcheckEnabledChanged={this.onCommitSpellcheckEnabledChanged}
@@ -1100,6 +1102,9 @@ export class FilterChangesList extends React.Component<
 
   private onRefreshAuthor = () =>
     this.props.dispatcher.refreshAuthor(this.props.repository)
+
+  private onUpdateCommitEmail = (email: string) =>
+    this.props.dispatcher.updateCommitEmail(this.props.repository, email)
 
   private onCommitMessageFocusSet = () =>
     this.props.dispatcher.setCommitMessageFocus(false)

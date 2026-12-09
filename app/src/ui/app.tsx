@@ -83,6 +83,7 @@ import { OpenWithExternalEditor } from './open-with-external-editor/open-with-ex
 import { RepositorySettings } from './repository-settings'
 import { RepositoryAccountDialog } from './repository-account/repository-account-dialog'
 import { ConfirmAccountSignOut } from './repository-account/confirm-account-sign-out'
+import { ManageAccountRepositoriesDialog } from './repository-account/manage-account-repositories-dialog'
 import { AppError } from './app-error'
 import { MissingRepository } from './missing-repository'
 import { AddExistingRepository, CreateRepository } from './add-repository'
@@ -298,6 +299,11 @@ export class App extends React.Component<IAppProps, IAppState> {
   private getOnPopupDismissedFn = memoizeOne((popupId: number) => {
     return () => this.onPopupDismissed(popupId)
   })
+
+  private getLocalRepositories = memoizeOne(
+    (repositories: ReadonlyArray<Repository | CloningRepository>) =>
+      repositories.filter((r): r is Repository => r instanceof Repository)
+  )
 
   public constructor(props: IAppProps) {
     super(props)
@@ -1722,6 +1728,7 @@ export class App extends React.Component<IAppProps, IAppState> {
         return (
           <Preferences
             key="preferences"
+            commitIdentitySettings={this.state.commitIdentitySettings}
             initialSelectedTab={popup.initialSelectedTab}
             dispatcher={this.props.dispatcher}
             accounts={this.state.accounts}
@@ -1841,6 +1848,17 @@ export class App extends React.Component<IAppProps, IAppState> {
             onDismissed={onPopupDismissedFn}
           />
         )
+      case PopupType.ManageAccountRepositories:
+        return (
+          <ManageAccountRepositoriesDialog
+            key="manage-account-repositories"
+            account={popup.account}
+            accounts={this.state.accounts}
+            repositories={this.getLocalRepositories(this.state.repositories)}
+            dispatcher={this.props.dispatcher}
+            onDismissed={onPopupDismissedFn}
+          />
+        )
       case PopupType.RepositorySettings: {
         const repository = popup.repository
         const state = this.props.repositoryStateManager.get(repository)
@@ -1852,6 +1870,7 @@ export class App extends React.Component<IAppProps, IAppState> {
         return (
           <RepositorySettings
             key={`repository-settings-${repository.hash}`}
+            commitIdentitySettings={this.state.commitIdentitySettings}
             initialSelectedTab={popup.initialSelectedTab}
             remote={state.remote}
             dispatcher={this.props.dispatcher}
@@ -1888,6 +1907,7 @@ export class App extends React.Component<IAppProps, IAppState> {
             dispatcher={this.props.dispatcher}
             initialPath={popup.path}
             isTopMost={isTopMost}
+            accounts={this.state.accounts}
           />
         )
       case PopupType.CloneRepository:
@@ -2449,6 +2469,7 @@ export class App extends React.Component<IAppProps, IAppState> {
 
         return (
           <CommitMessageDialog
+            commitIdentityMode={this.state.commitIdentitySettings.mode}
             key="commit-message"
             autocompletionProviders={autocompletionProviders}
             branch={currentBranchName}
@@ -4062,6 +4083,7 @@ export class App extends React.Component<IAppProps, IAppState> {
     if (selectedState.type === SelectionType.Repository) {
       return (
         <RepositoryView
+          commitIdentityMode={this.state.commitIdentitySettings.mode}
           ref={this.repositoryViewRef}
           // When switching repositories we want to remount the RepositoryView
           // component to reset the scroll positions.
@@ -4318,6 +4340,10 @@ export class App extends React.Component<IAppProps, IAppState> {
       login
     )
     if (userContributions === null) {
+      return
+    }
+
+    if (userContributions.length === 0) {
       // This will prevent unnecessary release note retrieval on every time the
       // app is opened for a non-contributor.
       updateLastThankYou(
